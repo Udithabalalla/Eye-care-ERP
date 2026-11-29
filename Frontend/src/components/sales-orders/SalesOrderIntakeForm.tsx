@@ -139,10 +139,9 @@ const eyeMeasurementSchema = z.object({
   pd: requiredMoney,
 })
 
-// When the patient keeps their own frame and buys new lenses, nose pads are always fitted
-// and charged with the lenses. The row is added (and removed) automatically.
+// Nose pads used to be added on their own (LKR 200) for the patient's own frame with new
+// lenses. They aren't any more; orders saved with that row keep it, so it still has a name
 const NOSE_PADS_ID = 'NOSE_PADS'
-const NOSE_PADS_PRICE = 200
 
 const expenseRowSchema = z.object({
   expenseTypeId: z.string().optional().default(''),
@@ -749,7 +748,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
   const { printInvoice, printing: isPrintingInvoice } = usePrintInvoice()
 
   // Form
-  const { register, control, handleSubmit, setValue, getValues, reset, clearErrors, trigger, formState: { errors, isDirty } } =
+  const { register, control, handleSubmit, setValue, setFocus, getValues, reset, clearErrors, trigger, formState: { errors, isDirty } } =
     useForm<SalesOrderIntakeValues>({ resolver: zodResolver(salesOrderIntakeSchema), defaultValues, mode: 'onSubmit' })
 
   const expenses = useWatch({ control, name: 'expenses' })
@@ -848,24 +847,23 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
     (lensMasterData?.data || []).map((l) => ({ value: l.id, label: l.lens_type, subtitle: `${l.color} • ${l.size} • ${l.lens_code} • ${formatCurrency(l.price)}` }))
   , [lensMasterData])
 
+  const hasLegacyNosePads = (expenses || []).some((row) => row.expenseTypeId === NOSE_PADS_ID)
   const expenseOptions = useMemo<LookupOption[]>(() => [
     ...(expenseMasterData?.data || []).map((e) => ({ value: e.id, label: e.name, subtitle: formatCurrency(e.default_cost) })),
-    // The automatic nose pads row (see NOSE_PADS_ID) isn't a saved charge type; list it so the row shows its name
-    { value: NOSE_PADS_ID, label: 'Nose pads', subtitle: `${formatCurrency(NOSE_PADS_PRICE)} · added with lenses for the patient's own frame` },
-  ], [expenseMasterData])
+    // Only for an older order that has the automatic nose pads row (see NOSE_PADS_ID)
+    ...(hasLegacyNosePads ? [{ value: NOSE_PADS_ID, label: 'Nose pads', subtitle: 'Added automatically on older orders' }] : []),
+  ], [expenseMasterData, hasLegacyNosePads])
 
-  // Patient's own frame (marked reference-only, or entered by hand at no charge) with new, priced lenses
-  const ownFrame = frame.isReference || (frame.isOld && Number(frame.total || 0) === 0 && !!(frame.model || frame.frameNo || frame.frameId || frame.barcode))
-  const needsNosePads = !salesOrder.isOld && ownFrame && !lens.isReference && Number(lens.total || 0) > 0
+  // A frame or lens entered by hand at no charge is the patient's own: "Reference only" is
+  // ticked while its price is 0 and cleared once a price is typed
+  const frameAtNoCharge = !(Number(frame.total) > 0)
   useEffect(() => {
-    const rows = getValues('expenses') || []
-    const index = rows.findIndex((row) => row.expenseTypeId === NOSE_PADS_ID)
-    if (needsNosePads && index < 0) {
-      append({ expenseTypeId: NOSE_PADS_ID, expenseTypeName: 'Nose pads', qty: 1, unitCost: NOSE_PADS_PRICE, discount: 0, total: NOSE_PADS_PRICE }, { shouldFocus: false })
-    } else if (!needsNosePads && index >= 0) {
-      remove(index)
-    }
-  }, [needsNosePads, append, remove, getValues])
+    if (frame.isOld && frame.isReference !== frameAtNoCharge) setValue('frame.isReference', frameAtNoCharge, { shouldDirty: false })
+  }, [frame.isOld, frame.isReference, frameAtNoCharge, setValue])
+  const lensAtNoCharge = !(Number(lens.total) > 0)
+  useEffect(() => {
+    if (lens.isOld && lens.isReference !== lensAtNoCharge) setValue('lens.isReference', lensAtNoCharge, { shouldDirty: false })
+  }, [lens.isOld, lens.isReference, lensAtNoCharge, setValue])
 
   // The names the admin keeps in Settings → Tested By (staff accounts until any are added)
   const { options: testedByList, nameOf: testedByNameOf, usingStaffAccounts: testedByIsStaff } = useTestedBy()
@@ -1620,7 +1618,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
       const lensItem = resolvedLens
       // Lens is optional — frame only = half order, frame + lens = full order
       if (!values.salesOrder.isOld) {
-        const invalidExpense = (values.expenses || []).some((e) => !e.expenseTypeId || !expenseMasterData?.data.some((item) => item.id === e.expenseTypeId))
+        const invalidExpense = (values.expenses || []).some((e) => !e.expenseTypeId || (e.expenseTypeId !== NOSE_PADS_ID && !expenseMasterData?.data.some((item) => item.id === e.expenseTypeId)))
         if (invalidExpense) { toast.error('Expense type must come from master data'); return }
       }
 
@@ -2542,9 +2540,9 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                           : 'border-border bg-muted/10 hover:bg-muted/30'
                       }`}
                       onClick={() => {
-                        const next = !frame.isReference
-                        setValue('frame.isReference', next, { shouldDirty: true })
-                        if (next) setValue('frame.total', 0, { shouldDirty: true })
+                        // Ticked: no charge. Unticking needs a price, so go to the price field
+                        if (frame.isReference) setFocus('frame.total')
+                        else setValue('frame.total', 0, { shouldDirty: true })
                       }}
                     >
                       <div className="flex items-center gap-2">
@@ -2554,7 +2552,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                             Reference only — no charge
                           </p>
                           <p className={`text-xs ${frame.isReference ? 'text-info' : 'text-muted-foreground'}`}>
-                            {frame.isReference ? 'Existing frame noted for records — $0, no stock change' : 'Toggle on if noting an existing frame the patient already has (e.g. lens-change visit)'}
+                            {frame.isReference ? "The patient's own frame, noted for records: no charge, no stock change. Enter a price to charge for it." : 'Ticked on its own while the price is 0, e.g. the patient keeps their own frame'}
                           </p>
                         </div>
                       </div>
@@ -2576,7 +2574,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                       <Field label="Color"><Input {...register('frame.color')} placeholder="Color" /></Field>
                       <Field label="Size"><Input {...register('frame.size')} placeholder="Size" /></Field>
                       <Field label="Barcode / Ref"><Input {...register('frame.barcode')} placeholder="Barcode or reference" /></Field>
-                      <PriceField disabled={frame.isReference} registration={register('frame.total', { valueAsNumber: true })} />
+                      <PriceField registration={register('frame.total', { valueAsNumber: true })} />
                     </div>
                   </div>
                 ) : (
@@ -2681,9 +2679,9 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                           : 'border-border bg-muted/10 hover:bg-muted/30'
                       }`}
                       onClick={() => {
-                        const next = !lens.isReference
-                        setValue('lens.isReference', next, { shouldDirty: true })
-                        if (next) setValue('lens.total', 0, { shouldDirty: true })
+                        // Ticked: no charge. Unticking needs a price, so go to the price field
+                        if (lens.isReference) setFocus('lens.total')
+                        else setValue('lens.total', 0, { shouldDirty: true })
                       }}
                     >
                       <div className="flex items-center gap-2">
@@ -2693,7 +2691,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                             Reference only — no charge
                           </p>
                           <p className={`text-xs ${lens.isReference ? 'text-info' : 'text-muted-foreground'}`}>
-                            {lens.isReference ? 'Existing lens noted for records — $0, no stock change' : 'Toggle on if noting an existing lens the patient already has (e.g. frame-change visit)'}
+                            {lens.isReference ? "The patient's own lenses, noted for records: no charge, no stock change. Enter a price to charge for them." : 'Ticked on its own while the price is 0, e.g. the patient keeps their own lenses'}
                           </p>
                         </div>
                       </div>
@@ -2713,7 +2711,7 @@ const SalesOrderIntakeForm = ({ draftOrderId, reorderFromId, initialPatient }: {
                       <Field label="Color"><Input {...register('lens.color')} placeholder="Color" /></Field>
                       <Field label="Size"><Input {...register('lens.size')} placeholder="Size" /></Field>
                       <Field label="Code"><Input {...register('lens.lensId')} placeholder="Lens code" /></Field>
-                      <PriceField disabled={lens.isReference} registration={register('lens.total', { valueAsNumber: true })} />
+                      <PriceField registration={register('lens.total', { valueAsNumber: true })} />
                     </div>
                   </div>
                 ) : (
