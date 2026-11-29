@@ -61,3 +61,30 @@ async def test_names_are_not_listed_twice(service):
 async def test_unknown_tester(service):
     with pytest.raises(NotFoundException):
         await service.set_status("not-an-id", False, ADMIN)
+
+
+async def test_a_prescription_can_name_someone_from_the_list(monkeypatch):
+    """The order wizard sends the "Tested by" person as the prescription's doctor"""
+    from datetime import date, datetime, timezone
+    from app.repositories import doctor_repository
+    from app.schemas.prescription import PrescriptionCreate
+    from app.services.prescription_service import PrescriptionService
+
+    db = AsyncMongoMockClient()["test_eye_care"]
+    monkeypatch.setattr(doctor_repository, "get_database", lambda: db)
+    await db["patients"].insert_one({
+        "patient_id": "PAT000001", "name": "Test Patient", "date_of_birth": datetime(1990, 1, 1),
+        "phone": "0771234567", "is_active": True, "created_at": datetime.now(timezone.utc),
+    })
+    tester = await tester_service.TesterService(db).create_tester(schemas.TesterCreate(name="Nimal Perera"), ADMIN)
+
+    created = await PrescriptionService(db).create_prescription(PrescriptionCreate(
+        patient_id="PAT000001", doctor_id=tester.id, prescription_date=date(2026, 11, 29), diagnosis="Walk-in intake",
+    ))
+    assert created.doctor_id == tester.id and created.doctor_name == "Nimal Perera"
+
+    # Someone not on any list is still refused
+    with pytest.raises(NotFoundException):
+        await PrescriptionService(db).create_prescription(PrescriptionCreate(
+            patient_id="PAT000001", doctor_id="0123456789abcdef01234567", prescription_date=date(2026, 11, 29), diagnosis="Walk-in intake",
+        ))

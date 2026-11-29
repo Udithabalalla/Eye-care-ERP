@@ -6,6 +6,7 @@ from app.repositories.prescription_repository import PrescriptionRepository
 from app.repositories.patient_repository import PatientRepository
 from app.repositories.doctor_repository import DoctorRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.tester_repository import TesterRepository
 from app.schemas.prescription import PrescriptionCreate, PrescriptionUpdate, PrescriptionResponse
 from app.schemas.responses import PaginatedResponse
 from app.models.prescription import PrescriptionModel
@@ -20,6 +21,24 @@ class PrescriptionService:
         self.patient_repo = PatientRepository(db)
         self.user_repo = UserRepository(db)
         self.doctor_repo = DoctorRepository()
+        self.tester_repo = TesterRepository(db)
+
+    async def _practitioner_name(self, practitioner_id: str) -> Optional[str]:
+        """
+        The name of whoever tested the patient: a doctor record, a staff account, or a
+        person on the "Tested by" list in Settings (what the order wizard sends as the
+        prescription's doctor). Names removed from that list still count, for older orders.
+        """
+        if not practitioner_id:
+            return None
+        doctor = await self.doctor_repo.get_by_id(practitioner_id)
+        if doctor:
+            return doctor.name
+        user = await self.user_repo.get_by_user_id(practitioner_id)
+        if user:
+            return user.name
+        tester = await self.tester_repo.get_by_id(practitioner_id)
+        return tester.name if tester else None
     
     async def list_prescriptions(
         self,
@@ -80,17 +99,8 @@ class PrescriptionService:
         if not patient:
             raise NotFoundException(f"Patient with ID {prescription_data.patient_id} not found")
         
-        # Validate practitioner exists. Support both doctor records and user records,
-        # because the UI now sources the LOV from users.
-        doctor_name = None
-        doctor = await self.doctor_repo.get_by_id(prescription_data.doctor_id)
-        if doctor:
-            doctor_name = doctor.name
-        else:
-            user_doctor = await self.user_repo.get_by_user_id(prescription_data.doctor_id)
-            if user_doctor:
-                doctor_name = user_doctor.name
-
+        # Validate the practitioner exists
+        doctor_name = await self._practitioner_name(prescription_data.doctor_id)
         if not doctor_name:
             raise NotFoundException(f"Doctor with ID {prescription_data.doctor_id} not found")
         
@@ -133,11 +143,7 @@ class PrescriptionService:
 
         # Changing the prescriber: resolve the name from doctor records, then users
         if update_dict.get('doctor_id') and update_dict['doctor_id'] != existing.doctor_id:
-            doctor = await self.doctor_repo.get_by_id(update_dict['doctor_id'])
-            doctor_name = doctor.name if doctor else None
-            if not doctor_name:
-                user_doctor = await self.user_repo.get_by_user_id(update_dict['doctor_id'])
-                doctor_name = user_doctor.name if user_doctor else None
+            doctor_name = await self._practitioner_name(update_dict['doctor_id'])
             if not doctor_name:
                 raise NotFoundException(f"Doctor with ID {update_dict['doctor_id']} not found")
             update_dict['doctor_name'] = doctor_name
