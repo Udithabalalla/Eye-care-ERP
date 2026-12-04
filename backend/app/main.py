@@ -65,6 +65,8 @@ default_allowed_origins = [
     "http://localhost:3000",
     "http://localhost:5173",
     "https://eye-care-erp.vercel.app",
+    "https://visionoptical.lk",
+    "https://www.visionoptical.lk",
 ]
 
 if ENV in {"development", "dev", "local"}:
