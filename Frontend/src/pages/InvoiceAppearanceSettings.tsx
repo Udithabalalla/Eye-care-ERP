@@ -37,6 +37,7 @@ const schema = z.object({
   show_tax: z.boolean(),
   show_notes: z.boolean(),
   show_payment_details: z.boolean(),
+  show_balance_when_paid: z.boolean(),
   payment_terms_days: z.union([z.literal(0), z.literal(7), z.literal(14), z.literal(30), z.literal(45), z.literal(60)]),
 })
 type Values = z.infer<typeof schema>
@@ -47,13 +48,14 @@ const LAYOUTS: Array<{ value: Values['layout']; label: string; description: stri
   { value: 'ledger', label: 'Ledger', description: 'Details listed on the right, ruled rows, outlined balance' },
 ]
 
-const SHOW: Array<{ name: keyof Pick<Values, 'show_logo' | 'show_line_details' | 'show_discount' | 'show_tax' | 'show_notes' | 'show_payment_details'>; label: string; description: string }> = [
+const SHOW: Array<{ name: keyof Pick<Values, 'show_logo' | 'show_line_details' | 'show_discount' | 'show_tax' | 'show_notes' | 'show_payment_details' | 'show_balance_when_paid'>; label: string; description: string }> = [
   { name: 'show_logo', label: 'Logo', description: 'The eye mark above the name' },
   { name: 'show_line_details', label: 'Line details', description: 'Type and code under each item' },
   { name: 'show_discount', label: 'Discount', description: 'Off: the subtotal is shown after the discount' },
   { name: 'show_tax', label: 'Tax', description: 'Your tax number and tax line. Off: prices include tax' },
   { name: 'show_notes', label: 'Notes', description: "The order's note to the customer" },
   { name: 'show_payment_details', label: 'Payment details', description: 'Each payment with its date. Off: one "Paid" line' },
+  { name: 'show_balance_when_paid', label: 'Balance due when paid', description: 'Balance Due: LKR 0.00 on a fully paid invoice. Off: left off once paid' },
 ]
 
 /** A tiny drawing of each layout for the picker */

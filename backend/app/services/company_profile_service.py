@@ -2,7 +2,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.config.settings import settings
 from app.core.exceptions import NotFoundException
-from app.models.company_profile import CompanyProfileModel, InvoiceAppearance
+from app.models.company_profile import DEFAULT_OFFICE_PHONES, CompanyProfileModel, InvoiceAppearance
 from app.repositories.company_profile_repository import CompanyProfileRepository
 from app.schemas.company_profile import CompanyProfileUpdate, CompanyProfileResponse
 
@@ -24,6 +24,9 @@ class CompanyProfileService:
     def _response(profile: CompanyProfileModel) -> CompanyProfileResponse:
         data = profile.dict()
         data["invoice_appearance"] = data.get("invoice_appearance") or InvoiceAppearance().dict()
+        # The shop's numbers until Company Profile is saved with others ("" leaves them off)
+        if data.get("office_phones") is None:
+            data["office_phones"] = DEFAULT_OFFICE_PHONES
         return CompanyProfileResponse(**data)
 
     async def update_company_profile(self, data: CompanyProfileUpdate) -> CompanyProfileResponse:

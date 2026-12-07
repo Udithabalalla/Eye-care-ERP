@@ -67,16 +67,16 @@ def _invoice():
     )
 
 
-def _pdf_text(appearance: dict) -> str:
+def _pdf_text(appearance: dict, invoice=None, **profile_fields) -> str:
     """The text drawn on the page (reportlab writes it uncompressed when asked)"""
     from reportlab import rl_config
     previous = rl_config.pageCompression
     rl_config.pageCompression = 0
     try:
-        profile = NS(address="Kandy", phone="081", email="a@b.lk", tax_number="TIN-9", invoice_terms=None,
-                     invoice_appearance=InvoiceAppearance(**appearance))
+        profile = NS(**{"address": "Kandy", "phone": "081", "email": "a@b.lk", "tax_number": "TIN-9", "invoice_terms": None,
+                        "invoice_appearance": InvoiceAppearance(**appearance), **profile_fields})
         payments = [NS(payment_date=datetime(2026, 11, 20, 4, 30), amount=300)]
-        data = InvoiceService.__new__(InvoiceService)._build_invoice_pdf(_invoice(), None, profile, payments=payments)
+        data = InvoiceService.__new__(InvoiceService)._build_invoice_pdf(invoice or _invoice(), None, profile, payments=payments)
     finally:
         rl_config.pageCompression = previous
     assert data.startswith(b"%PDF")
@@ -143,3 +143,33 @@ async def test_new_invoices_follow_the_payment_terms(db):
     await db["sales_orders"].update_one({"order_id": third.order_id}, {"$set": {"date_of_full_payment": datetime(2027, 1, 5)}})
     invoice = await service.generate_invoice(third.order_id, "U")
     assert invoice.due_date.date() == datetime(2027, 1, 5).date()
+
+
+def test_a_settled_invoice_can_still_show_its_balance():
+    settled = _invoice()
+    settled.paid_amount, settled.balance_due = 800, 0
+    # Left off once paid, as before
+    assert "Balance Due" not in _pdf_text({}, invoice=settled)
+    # Or "LKR 0.00" when the shop asks for it
+    shown = _pdf_text({"show_balance_when_paid": True}, invoice=settled)
+    assert "LKR 0.00" in shown.split("Balance Due")[1][:200]
+    # An open balance shows either way
+    assert "Balance Due" in _pdf_text({"show_balance_when_paid": False})
+
+
+def test_office_numbers_under_the_address():
+    # The shop's numbers until Company Profile says otherwise
+    text = _pdf_text({})
+    assert "0372268944" in text and "0724111555" in text
+    assert text.index("Kandy") < text.index("0372268944") < text.index("0724111555")
+    assert "0115550000" in _pdf_text({}, office_phones="0115550000")
+    left_off = _pdf_text({}, office_phones="")
+    assert "0372268944" not in left_off
+
+
+async def test_office_numbers_default_and_can_be_changed(db):
+    service = CompanyProfileService(db)
+    assert (await service.get_company_profile()).office_phones.splitlines() == ["0372268944", "0724111555"]
+    saved = await service.update_company_profile(CompanyProfileUpdate(office_phones="0111234567"))
+    assert saved.office_phones == "0111234567"
+    assert (await service.update_company_profile(CompanyProfileUpdate(office_phones=""))).office_phones == ""

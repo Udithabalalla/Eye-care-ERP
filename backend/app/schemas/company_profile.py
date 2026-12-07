@@ -10,6 +10,8 @@ class CompanyProfileBase(BaseModel):
     company_logo: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
+    # One per line, printed under the office address on the invoice
+    office_phones: Optional[str] = None
     email: Optional[str] = None
     tax_number: Optional[str] = None
     default_ship_to_location: Optional[str] = None

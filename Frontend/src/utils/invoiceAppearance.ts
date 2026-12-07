@@ -15,6 +15,7 @@ export const DEFAULT_INVOICE_APPEARANCE: InvoiceAppearance = {
   show_tax: true,
   show_notes: true,
   show_payment_details: true,
+  show_balance_when_paid: false,
   payment_terms_days: 0,
 }
 

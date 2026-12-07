@@ -15,6 +15,8 @@ export interface InvoiceAppearance {
   show_notes: boolean
   /** Each payment with its date; off, one "Paid" line */
   show_payment_details: boolean
+  /** "Balance Due : LKR 0.00" on a settled invoice too; off, the balance is left off once paid */
+  show_balance_when_paid: boolean
   /** Days a new invoice gives the customer to pay when the order sets no full-payment date (0: on receipt) */
   payment_terms_days: 0 | 7 | 14 | 30 | 45 | 60
 }
@@ -25,6 +27,8 @@ export interface CompanyProfile {
   company_logo?: string
   address?: string
   phone?: string
+  /** One per line, printed under the office address on the invoice */
+  office_phones?: string
   email?: string
   tax_number?: string
   default_ship_to_location?: string
@@ -43,6 +47,7 @@ export interface CompanyProfileFormData {
   company_logo?: string
   address?: string
   phone?: string
+  office_phones?: string
   email?: string
   tax_number?: string
   default_ship_to_location?: string

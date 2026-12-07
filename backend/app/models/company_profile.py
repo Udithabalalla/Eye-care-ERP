@@ -7,6 +7,9 @@ from app.models.common import TimestampModel
 # The brand teal of the Vision Opticals invoice design
 DEFAULT_INVOICE_ACCENT = "#1F6378"
 
+# The shop's numbers under the office address on the invoice, until changed in Company Profile
+DEFAULT_OFFICE_PHONES = "0372268944\n0724111555"
+
 
 class InvoiceAppearance(BaseModel):
     """How customer invoices look, on screen, printed and as a PDF (Settings → Invoice Appearance)"""
@@ -25,6 +28,8 @@ class InvoiceAppearance(BaseModel):
     show_notes: bool = True
     # Each payment with its date; off, one "Paid" line
     show_payment_details: bool = True
+    # "Balance Due : LKR 0.00" on a settled invoice too (off: the balance is left off once paid)
+    show_balance_when_paid: bool = False
     # Days a new invoice gives the customer to pay when the order sets no full-payment date (0: on receipt)
     payment_terms_days: Literal[0, 7, 14, 30, 45, 60] = 0
 
@@ -36,6 +41,8 @@ class CompanyProfileModel(TimestampModel):
     company_logo: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
+    # One per line, printed under the office address on the invoice (None: DEFAULT_OFFICE_PHONES)
+    office_phones: Optional[str] = None
     email: Optional[str] = None
     tax_number: Optional[str] = None
     default_ship_to_location: Optional[str] = None

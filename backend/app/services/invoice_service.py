@@ -441,6 +441,15 @@ class InvoiceService:
         return lines
 
     @staticmethod
+    def _office_phones(company_profile) -> list[str]:
+        """The numbers printed under the office address, one per line (Company Profile)"""
+        from app.models.company_profile import DEFAULT_OFFICE_PHONES
+        numbers = getattr(company_profile, "office_phones", None)
+        if numbers is None:
+            numbers = DEFAULT_OFFICE_PHONES
+        return [line.strip() for line in numbers.splitlines() if line.strip()]
+
+    @staticmethod
     def _fmt_long_date(value) -> str:
         """Dates as on the printed invoice, e.g. November 22, 2026"""
         if not value:
@@ -567,6 +576,9 @@ class InvoiceService:
         office = []
         if company_profile.address:
             office.append(Paragraph(company_profile.address, body))
+        # The office numbers, one per line under the address
+        for number in self._office_phones(company_profile):
+            office.append(Paragraph(number, body_ink_style))
         if company_profile.phone:
             office += [Spacer(1, 1 * mm), Paragraph(company_profile.phone, body_ink_style)]
         if company_profile.tax_number and look.show_tax:
@@ -738,8 +750,9 @@ class InvoiceService:
             ("TOPPADDING", (0, 0), (-1, -1), 2 * mm * gap),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 2 * mm * gap),
         ]))
-        # Once the invoice is settled there is no balance to show
-        totals_block = [totals_table, Spacer(1, 1 * mm), balance] if (invoice.balance_due or 0) > 0.005 else [totals_table]
+        # Once the invoice is settled the balance is left off, unless the shop wants "LKR 0.00" shown
+        show_balance = (invoice.balance_due or 0) > 0.005 or look.show_balance_when_paid
+        totals_block = [totals_table, Spacer(1, 1 * mm), balance] if show_balance else [totals_table]
         story.append(plain_table([["", totals_block]], [width - totals_width, totals_width]))
 
         if invoice.notes and look.show_notes:

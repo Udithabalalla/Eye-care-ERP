@@ -139,10 +139,13 @@ const InvoicePreview = ({ data, company, printable = false }: { data: InvoicePre
     : null
 
   const showTaxNumber = !!company?.tax_number && look.show_tax
-  const hasOffice = !!(company?.address || company?.phone || showTaxNumber)
+  // The shop's numbers, one per line under the address (Company Profile)
+  const officePhones = (company?.office_phones ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
+  const hasOffice = !!(company?.address || company?.phone || officePhones.length || showTaxNumber)
   const office = (
     <>
       {company?.address && <p>{company.address}</p>}
+      {officePhones.map((number) => <p key={number} className="text-slate-900">{number}</p>)}
       {company?.phone && <p className="pt-1 text-slate-900">{company.phone}</p>}
       {showTaxNumber && <p className="text-slate-500">Tax no. {company?.tax_number}</p>}
     </>
@@ -335,7 +338,8 @@ const InvoicePreview = ({ data, company, printable = false }: { data: InvoicePre
                 <TotalRow key={`${payment.date}-${index}`} label={`${payment.label} :`} note={formatDate(payment.date, 'dd MMM yyyy')} value={money(payment.amount)} />
               ))
             : !data.isHistorical && data.paid > 0 && <TotalRow label="Paid :" value={money(data.paid)} />}
-          {!data.isHistorical && data.balance > 0 && (
+          {/* Left off once paid, unless the shop shows "LKR 0.00" (Settings → Invoice Appearance) */}
+          {!data.isHistorical && (data.balance > 0 || look.show_balance_when_paid) && (
             <div
               className={`mt-1 flex justify-between gap-3 rounded-md px-2 ${roomy ? 'py-2' : 'py-1.5'} text-[12.5px] font-bold text-slate-900 ${
                 layout === 'ledger' ? 'border border-[color:var(--inv-accent)]' : 'bg-[color:var(--inv-balance)]'

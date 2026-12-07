@@ -18,6 +18,7 @@ const profileSchema = z.object({
   company_logo: z.string().optional(),
   address: z.string().optional(),
   phone: z.string().optional(),
+  office_phones: z.string().max(200, 'Keep it to a few numbers').optional(),
   email: z.string().optional(),
   tax_number: z.string().optional(),
   default_delivery_address: z.string().trim().min(1, 'Default delivery address is required'),
@@ -32,6 +33,7 @@ const valuesFrom = (data?: CompanyProfile): ProfileFormValues => ({
   company_logo: data?.company_logo || 'Logo.png',
   address: data?.address || '',
   phone: data?.phone || '',
+  office_phones: data?.office_phones ?? '',
   email: data?.email || '',
   tax_number: data?.tax_number || '',
   default_delivery_address: data?.default_delivery_address || '',
@@ -96,6 +98,7 @@ const ClinicSettings = () => {
       company_logo: values.company_logo || 'Logo.png',
       address: values.address,
       phone: values.phone,
+      office_phones: values.office_phones?.split('\n').map((line) => line.trim()).filter(Boolean).join('\n') ?? '',
       email: values.email,
       tax_number: values.tax_number,
       default_delivery_address: values.default_delivery_address.trim(),
@@ -137,6 +140,21 @@ const ClinicSettings = () => {
                   />
                 ))}
               </div>
+
+              <FormField
+                control={form.control}
+                name="office_phones"
+                render={({ field }) => (
+                  <FormItem className="mt-4">
+                    <FormLabel>Office phone numbers</FormLabel>
+                    <FormControl>
+                      <Textarea rows={2} placeholder={'0372268944\n0724111555'} {...field} value={field.value ?? ''} />
+                    </FormControl>
+                    <FormDescription>One per line, printed under the office address on the invoice. Leave empty to leave them off.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               <FormField
                 control={form.control}
