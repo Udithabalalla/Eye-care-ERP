@@ -4,7 +4,7 @@ import axiosRetry, { isNetworkOrIdempotentRequestError, exponentialDelay } from 
 import { toast } from 'sonner'
 import { markUtcTimestamps } from '@/utils/formatters'
 
-const HOSTED_API_BASE_URL = 'https://eye-care-api-g01u.onrender.com/api/v1'
+const HOSTED_API_BASE_URL = 'https://api.visionoptical.lk/api/v1'
 const AUTH_RECOVERY_KEY = 'auth-network-recovery-attempted'
 const AUTH_ENDPOINTS = ['/auth/login', '/auth/me', '/auth/register']
 
